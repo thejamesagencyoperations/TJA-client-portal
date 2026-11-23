@@ -2340,6 +2340,17 @@ body[data-role="admin"] .nav-admin { display: flex !important; }
 .exec-ts-btn:hover:not(:disabled) { background: rgba(246,142,33,.12); color: var(--orange); }
 .exec-ts-btn:disabled { opacity: .35; cursor: default; }
 .exec-ts-reset { min-width: 52px; font-weight: 600; color: var(--text-dim); }
+/* Text size lives at the bottom of the left nav, above the version label */
+.ts-ctl { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.ts-ctl:empty { display: none; }
+.ts-lbl { font-size: .6rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-faint); }
+.ts-ctl .exec-textsize { margin-right: 0; align-self: flex-start; }
+.ts-ctl .exec-ts-btn { padding: 6px 11px; }
+@media (max-width: 860px) {
+  .sidebar-foot { display: flex; align-items: center; gap: 10px; }
+  .ts-ctl { margin: 0; }
+  .ts-lbl { display: none; }
+}
 /* The tile CONTENT follows the browser zoom (the tile boxes keep filling the page): scale the
    module up by --tile-zoom and shrink its layout box by the same factor, so it reflows into the
    tile and scrolls inside it exactly as it does at 100%. */

@@ -1,7 +1,7 @@
 /* ============================================================
    TEXT SIZE — a per-person reading-size preference (Cameron 2026-09-29).
 
-   The A− / A / A+ control on the Executive Summary changes the portal's base text size for
+   The − / % / + control at the bottom of the left nav changes the portal's base text size for
    THIS PERSON ONLY: the choice lives in this browser's localStorage, is never synced, and
    never changes what anyone else sees. Default (100%) is exactly the portal's normal size.
 
@@ -36,6 +36,31 @@
     return set(STEPS[Math.max(0, Math.min(STEPS.length - 1, (i < 0 ? 2 : i) + dir))]);
   }
   apply(read());
+
+  /* The control lives at the bottom of the left nav (#textSizeCtl) so it never takes a row
+     above the page content. Pages without that slot simply don't show it. */
+  function paint() {
+    const host = document.getElementById("textSizeCtl"); if (!host) return;
+    const v = read(), pct = Math.round(v * 100);
+    host.innerHTML = `<span class="ts-lbl">Text size</span>
+      <div class="exec-textsize" role="group" aria-label="Text size">
+        <button type="button" class="exec-ts-btn" data-textsize="-1" title="Smaller text" aria-label="Smaller text"${v === STEPS[0] ? " disabled" : ""}>−</button>
+        <button type="button" class="exec-ts-btn exec-ts-reset" data-textsize="0" title="Reset to the normal size">${pct}%</button>
+        <button type="button" class="exec-ts-btn" data-textsize="1" title="Larger text" aria-label="Larger text"${v === STEPS[STEPS.length - 1] ? " disabled" : ""}>+</button>
+      </div>`;
+  }
+  function mount() {
+    const host = document.getElementById("textSizeCtl"); if (!host) return;
+    paint();
+    host.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-textsize]"); if (!b) return;
+      const dir = +b.dataset.textsize;
+      if (dir === 0) set(1); else step(dir);
+      paint();
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();
+
   window.TJA_TEXTSIZE = { get: read, set, step, STEPS,
     atMin: () => read() === STEPS[0], atMax: () => read() === STEPS[STEPS.length - 1] };
 })();

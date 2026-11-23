@@ -1524,15 +1524,6 @@ window.ExecSummary = (function () {
     // CLIENT PREFERENCES (v403): who gets Present Docs emails/approvals, Slack, deadline reminders
     if (canAdmin() && window.CLIENT_PREFS)
       ctl.push(`<button class="exec-actuals-btn" data-clientprefs title="How this client is notified — Present Docs emails & approvers, Slack, deadline reminders">✉ Client Preferences</button>`);
-    // Reading size — EVERYONE gets it (clients too). Per-person: stored in this browser only.
-    if (window.TJA_TEXTSIZE) {
-      const pct = Math.round(window.TJA_TEXTSIZE.get() * 100);
-      ctl.unshift(`<div class="exec-textsize" role="group" aria-label="Text size">
-        <button class="exec-ts-btn" data-textsize="-1" title="Smaller text" aria-label="Smaller text"${window.TJA_TEXTSIZE.atMin() ? " disabled" : ""}>−</button>
-        <button class="exec-ts-btn exec-ts-reset" data-textsize="0" title="Reset to the normal size">${pct}%</button>
-        <button class="exec-ts-btn" data-textsize="1" title="Larger text" aria-label="Larger text"${window.TJA_TEXTSIZE.atMax() ? " disabled" : ""}>+</button>
-      </div>`);
-    }
     const controls = ctl.length ? `<div class="exec-controls">${ctl.join("")}</div>` : "";
     return `
     ${window.DASH.projectBack ? window.DASH.projectBack() : ""}
@@ -2113,13 +2104,8 @@ window.ExecSummary = (function () {
       new ResizeObserver(requestFit).observe(target);
     }
 
-    // reading-size buttons (per person, this browser only)
-    s.addEventListener("click", e => {
-      const b = e.target.closest("[data-textsize]"); if (!b || !window.TJA_TEXTSIZE) return;
-      const dir = +b.dataset.textsize;
-      if (dir === 0) window.TJA_TEXTSIZE.set(1); else window.TJA_TEXTSIZE.step(dir);
-      rerender();
-    });
+    // reading size now lives in the left nav (text-size.js); re-lay the tiles when it changes
+    window.addEventListener("tja-textscale", () => { const p = section(); if (p && p.offsetParent) rerender(); });
 
     // service-line allocation sliders (admin): live-update while dragging, persist on release
     s.addEventListener("input", e => {
