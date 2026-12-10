@@ -2613,7 +2613,7 @@ tr:hover > td > .bc-tools, .bc-tools:focus-within { opacity: 1; }
 .bc-sigs a { color: #c45f00; }
 .bc-bad { color: #c0282d; }
 .bc-foot { display: flex; align-items: center; gap: 8px; padding: 10px 18px 14px; font-size: .52rem; letter-spacing: .14em; color: #777; font-weight: 700; }
-.bc-logo { background: #F68E21; color: #fff; font-weight: 800; font-size: .82rem; letter-spacing: 0; padding: 1px 5px; }
+.bc-logo { height: 22px; width: auto; display: block; flex: none; }
 /* change log */
 .bc-log { margin-top: 16px; }
 .bc-log-head { font-weight: 800; font-size: .82rem; letter-spacing: .04em; margin-bottom: 10px; }

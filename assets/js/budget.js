@@ -211,7 +211,7 @@ window.BUDGET_PAGE = (function () {
         <tr><th>Date of Approval:</th><td>${dateCell}</td></tr>
       </tbody></table>
       <div class="sap-below">${below}${history}</div>
-      <div class="bc-foot"><span class="bc-logo">tja</span><span>THE JAMES AGENCY</span></div>
+      <div class="bc-foot"><img class="bc-logo" src="assets/img/tja-logo.svg" alt="The James Agency"><span>THE JAMES AGENCY</span></div>
     </div>`;
   }
 
