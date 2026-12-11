@@ -40,7 +40,7 @@ Push to `main` → deploy in ~35s (GitHub Pages has occasionally run 5–10 min)
 ## Versioning (do this on EVERY change to a local asset)
 - Every local `<script>`/`<link>` carries a cache-buster `?v=NN`.
 - The sidebar shows a version pill `Sandbox · vX.Y`.
-- **Currently `?v=430`** (and `version.json` `{"v": 430}`). Bump it across EVERY
+- **Currently `?v=431`** (and `version.json` `{"v": 431}`). Bump it across EVERY
   `*.html` + `version.json` on any asset edit, and add a `README.md` changelog row.
 
 ## Present Docs writes — never blind-overwrite
@@ -58,10 +58,11 @@ Push to `main` → deploy in ~35s (GitHub Pages has occasionally run 5–10 min)
 - `isAdmin()` / `canAdmin()` / `canEdit()` gate every editable control.
 
 ## Live data — READ ONLY, never mutate
-- **Workamajig**: two Google Sheets read via gviz CSV — projects sheet
-  `1UpX-3ddqVsKpRXYENCARUXBTgU4QexZviO2XM2RyFio`, retainers sheet
-  `1d-iwYnkA_rmdZyysRPz_b1X7zSucBBviIBwhzdlrj00`. **Never write to these — it
-  would break agency operations. Hard stop.**
+- **Workamajig**: read ONLY through the `wmj-report` / `sync-projects` /
+  `snapshot-months` edge functions (direct WMJ Report API, server-held tokens). The old
+  link-public Google Sheets fallback was removed in v4.31 and the sheets' link sharing
+  turned off — never re-add a gviz/public-sheet read for WMJ data. **Never write to
+  Workamajig or its sheets — it would break agency operations. Hard stop.**
 - **Retainer-value feed**: a read-only Apps Script (`doGet` only) off the
   revenue-forecasting workbook, called ONLY by the staff-only `retainer-value` edge function (URL + shared key in Supabase secrets `RETAINER_VALUE_URL` / `RETAINER_VALUE_KEY`; the script checks the key). Never put the `/exec` URL back in the browser code. Burn total =
   this month's billing ÷ rate — **never ÷12** (retainers are flighted).

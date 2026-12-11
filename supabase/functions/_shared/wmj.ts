@@ -15,8 +15,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { fetchT } from "./http.ts";
 
-const RET_SHEET_ID = "1d-iwYnkA_rmdZyysRPz_b1X7zSucBBviIBwhzdlrj00";
-const RET_CSV_URL = `https://docs.google.com/spreadsheets/d/${RET_SHEET_ID}/gviz/tq?tqx=out:csv&gid=0`;
 
 export const normName = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -76,8 +74,8 @@ export interface ClientActuals {
    gauge reading 0%. It kept breaking around month boundaries. Cutting out the sheet removes
    the expiring credential entirely.
 
-   SHEET (legacy fallback). Still used when the secrets aren't configured, so this file can
-   ship before the tokens exist and switch over by itself the moment they do — no flag day.
+   SHEET (legacy fallback): REMOVED in v4.31 — the sheet was link-public and its ID was in
+   this public repo. Without the WMJ secrets the snapshot now fails loudly.
 
    Deliberately NO fallback from direct → sheet on error. Falling back would mean a broken
    direct path is invisible, and the sheet's own failure mode is silent zeros: the two
@@ -159,22 +157,14 @@ export async function fetchWmjReportCached(
 }
 
 async function fetchRetainerCsv(): Promise<string> {
+  /* Direct API only. The link-public Google Sheet fallback was removed in v4.31 (security):
+     its ID was in this public repo, so anyone could read every retainer row. */
   const e = wmjEnv();
-  const direct = wmjReportRequest(e.rk || "");
-  if (direct) {
-    const r = await fetchWmjReportCached(e.rk!, "WMJ retainer report (direct API)",
-      (t) => assertLooksLikeTimesheetCsv(t, "WMJ retainer report (direct API)"), { timeoutMs: 30_000 });
-    if (r.stale) console.warn("retainer report served from cache (WMJ unavailable):", r.failure);
-    return r.csv;
-  }
-  /* Timed + retried, NOT a bare fetch. This call hung mid-transfer on 2026-08-26 and took the
-     whole snapshot down with a Supabase 150s IDLE_TIMEOUT (see _shared/http.ts). */
-  const res = await fetchT(RET_CSV_URL, { headers: { "cache-control": "no-cache" } },
-    { timeoutMs: 20_000, retries: 2, label: "WMJ retainer actuals sheet" });
-  if (!res.ok) throw new Error(`WMJ retainer fetch failed: ${res.status}`);
-  const text = await res.text();
-  assertLooksLikeTimesheetCsv(text, "WMJ retainer actuals sheet");
-  return text;
+  if (!wmjReportRequest(e.rk || "")) throw new Error("WMJ retainer report: direct API not configured (WMJ_* secrets)");
+  const r = await fetchWmjReportCached(e.rk!, "WMJ retainer report (direct API)",
+    (t) => assertLooksLikeTimesheetCsv(t, "WMJ retainer report (direct API)"), { timeoutMs: 30_000 });
+  if (r.stale) console.warn("retainer report served from cache (WMJ unavailable):", r.failure);
+  return r.csv;
 }
 
 // aliases: normName(other WMJ name) → the client's primary WMJ name (see registry.ts wmjAliasMap)

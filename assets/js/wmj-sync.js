@@ -13,39 +13,14 @@
    ============================================================ */
 window.WMJ_SYNC = (function () {
   "use strict";
-  const SHEET_ID = "1UpX-3ddqVsKpRXYENCARUXBTgU4QexZviO2XM2RyFio";        // PROJECTS sheet
-  const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&gid=0`;
-  const RET_SHEET_ID = "1d-iwYnkA_rmdZyysRPz_b1X7zSucBBviIBwhzdlrj00";    // RETAINERS sheet (separate)
-  const RET_CSV_URL = `https://docs.google.com/spreadsheets/d/${RET_SHEET_ID}/gviz/tq?tqx=out:csv&gid=0`;
+  /* The published-Google-Sheet fallback was REMOVED in v4.31 (security). Those sheets were
+     link-public and their IDs sat in this public repo, so anyone could download every
+     project and retainer row. Both feeds now come ONLY from the wmj-report Edge Function
+     (signed-in staff, server-held Workamajig tokens); the sheets' link sharing is off. */
   /* ---- WHERE WMJ DATA COMES FROM (browser side) ----------------------------------
-     PREFERRED: the wmj-report Edge Function, which calls the Workamajig Report Endpoint
-     with server-held tokens. FALLBACK: the published Google Sheets above.
-
-     Why this changed (2026-08-26): the sheets are fed by an =IMPORTDATA(...linkKey=...)
-     formula whose linkKey EXPIRES, and they also mangle rows whose Comments contain a
-     comma — measured, A New Leaf read 98.8h from the sheet against 100.1h from the API
-     because a column-shifted row lost 1.25 billable hours. snapshot-months had already
-     moved to the API, so the browser reading the sheet meant TWO writers disagreeing about
-     the same numbers, with whoever ran last winning.
-
-     The fallback is kept deliberately, and ONLY for "the proxy isn't available" (it is not
-     deployed, or the browser has no session) — never for a proxy that answered and said the
-     feed is broken. A 502 means the guard caught #N/A or a JSON error envelope, and quietly
-     reading the sheet instead would restore exactly the silent-wrong-data behaviour this
-     work exists to remove, so that case throws. */
-  /* WHICH FEEDS ARE ON THE DIRECT API YET.
-     retainer: YES — verified client-by-client against the sheet (21 clients, 20 totals
-       identical, the one difference being a sheet row the API gets RIGHT), and running in
-       production via snapshot-months.
-     projects: NOT YET. Switching it on 2026-08-27 broke the manual sync with
-       "Cannot read properties of undefined (reading 'trim')": the projects report returns
-       at least one column under a different name than the sheet does (the retainer report,
-       for instance, calls it Task_Name where the sheet says "Task Full Name"), and
-       wmj-transform reads r.Task_Full_Name / r.Client_Name unguarded.
-     Flipped back to the sheet rather than guessed at, because this portal is live for
-     clients and the projects feed drives every project page. Flip to true once the report's
-     real header has been read and wmj-transform maps it. */
-  const PROXY_REPORTS = { retainer: true, projects: true };
+     ONLY the wmj-report Edge Function, which calls the Workamajig Report Endpoint with
+     server-held tokens (both feeds verified against the old sheets 2026-08-27). A failure
+     throws and is shown in the sync errors — there is deliberately no silent fallback. */
 
   /* The projects report must carry every column the transform reads. The FIRST reportKey
      supplied for this feed was the timesheet report, which is missing five of them and broke
@@ -75,57 +50,39 @@ window.WMJ_SYNC = (function () {
   let csvRun = {};
   function resetCsvCache() { csvRun = {}; }
 
-  async function wmjCsv(report, sheetUrl) {
+  async function wmjCsv(report) {
     if (csvRun[report]) return csvRun[report];
-    const p = wmjCsvUncached(report, sheetUrl);
+    const p = wmjCsvUncached(report);
     csvRun[report] = p;
     // a failed fetch must not be cached as the answer for the rest of the run
     p.catch(() => { if (csvRun[report] === p) delete csvRun[report]; });
     return p;
   }
 
-  async function wmjCsvUncached(report, sheetUrl) {
-    const sheet = async () => {
-      const legacy = await fetch(sheetUrl, { cache: "no-store" });
-      if (!legacy.ok) throw new Error("WMJ sheet fetch failed: " + legacy.status);
-      return legacy.text();
-    };
-    if (!PROXY_REPORTS[report]) return sheet();
-    try {
-      const cfg = window.SUPABASE_CONFIG || {};
-      const base = cfg.url ? cfg.url.replace(/\/$/, "") + "/functions/v1" : "";
-      if (base && window.SUPA && window.SUPA.enabled && window.SUPA.client) {
-        const { data } = await window.SUPA.client.auth.getSession();
-        const token = data && data.session ? data.session.access_token : null;
-        if (token) {
-          const r = await fetch(base + "/wmj-report", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-            body: JSON.stringify({ report }),
-          });
-          if (r.ok) {
-            const csv = await r.text();
-            if (report === "projects") {
-              const miss = missingProjectCols(csv);
-              if (miss.length) throw new Error("wmj-report (projects): report is missing ["
-                + miss.join(", ") + "] — WMJ_PROJECTS_REPORTKEY is pointing at the wrong report.");
-            }
-            return csv;
-          }
-          // 503 = not configured yet → fall through to the sheet. Anything else is the feed
-          // actually being broken, and must be loud.
-          if (r.status !== 503) {
-            const j = await r.json().catch(() => ({}));
-            throw new Error("wmj-report (" + report + "): " + (j.error || ("HTTP " + r.status)));
-          }
-          console.warn("wmj-report not configured; using the legacy sheet for " + report);
-        }
-      }
-    } catch (e) {
-      if (String(e && e.message).indexOf("wmj-report (") === 0) throw e;   // a real feed failure
-      console.warn("wmj-report unreachable; using the legacy sheet for " + report, e);
+  async function wmjCsvUncached(report) {
+    const cfg = window.SUPABASE_CONFIG || {};
+    const base = cfg.url ? cfg.url.replace(/\/$/, "") + "/functions/v1" : "";
+    if (!(base && window.SUPA && window.SUPA.enabled && window.SUPA.client))
+      throw new Error("wmj-report (" + report + "): backend not available");
+    const { data } = await window.SUPA.client.auth.getSession();
+    const token = data && data.session ? data.session.access_token : null;
+    if (!token) throw new Error("wmj-report (" + report + "): not signed in");
+    const r = await fetch(base + "/wmj-report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ report }),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error("wmj-report (" + report + "): " + (j.error || ("HTTP " + r.status)));
     }
-    return sheet();
+    const csv = await r.text();
+    if (report === "projects") {
+      const miss = missingProjectCols(csv);
+      if (miss.length) throw new Error("wmj-report (projects): report is missing ["
+        + miss.join(", ") + "] — WMJ_PROJECTS_REPORTKEY is pointing at the wrong report.");
+    }
+    return csv;
   }
 
   /* WHY FAILURES ARE RECORDED, NOT JUST LOGGED (2026-08-27)
@@ -272,7 +229,7 @@ window.WMJ_SYNC = (function () {
   }
 
   async function fetchCSV() {
-    return wmjCsv("projects", CSV_URL);
+    return wmjCsv("projects");
   }
 
   // main entry — returns a summary
@@ -318,7 +275,7 @@ window.WMJ_SYNC = (function () {
 
   /* ---------- RETAINERS (separate sheet → Monthly Services engagement) ---------- */
   async function fetchRetCSV() {
-    return wmjCsv("retainer", RET_CSV_URL);
+    return wmjCsv("retainer");
   }
   // fold retainer data onto a client's retainer engagement (WMJ owns service-line
   // hours + burn; manual fields — North Star, condition note, milestones, to-dos,
@@ -532,8 +489,8 @@ window.WMJ_SYNC = (function () {
       // derivation back on the feed everything else just moved off. Soft-failing (→ "") is
       // deliberate and pre-existing: this only annotates, so no data is written on failure.
       const [pc, rc] = await Promise.all([
-        wmjCsv("projects", CSV_URL).catch(() => ""),
-        wmjCsv("retainer", RET_CSV_URL).catch(() => ""),
+        wmjCsv("projects").catch(() => ""),
+        wmjCsv("retainer").catch(() => ""),
       ]);
       if (!T()) return { clients: 0 };
       const tally = {};   // normClient -> { userName: hours }
@@ -623,5 +580,5 @@ window.WMJ_SYNC = (function () {
     if (!timer) timer = setInterval(run, HOUR);
   }
 
-  return { sync, syncRetainers, syncPR, syncRetainerValue, syncAccountManagers, fetchCSV, lastSync, syncErrors, startAuto, CSV_URL, RET_CSV_URL };
+  return { sync, syncRetainers, syncPR, syncRetainerValue, syncAccountManagers, fetchCSV, lastSync, syncErrors, startAuto };
 })();
