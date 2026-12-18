@@ -56,6 +56,7 @@ CSS tokens at the top of that file.
 
 | Version | Notes                                                                    |
 | ------- | ------------------------------------------------------------------------ |
+| v4.32   | **Budget Control approved → Slack.** When a client signs (or re-signs an amendment of) a Budget Control, an `@here` "Budget Control approved" message with a link to the signed PDF in Drive posts to the client's Slack channel and to the accounting channel (`SLACK_ACCOUNTING_CHANNEL` secret; skipped until set). |
 | v4.31   | **Security: Workamajig data no longer readable by the public.** Removed the fallback that read the two link-public Workamajig Google Sheets (browser `wmj-sync.js` and server `_shared/wmj.ts`); both feeds now come only from the signed-in, server-side Workamajig connection. The sheets' "anyone with the link" sharing is switched off. |
 | v4.30   | **Budget card footer uses the real TJA logo.** The small orange "tja" text box in the Budget Controls card footer is replaced with the actual logo file (assets/img/tja-logo.svg). |
 | v4.29   | **Text size moved to the left nav.** The − / % / + text-size control used to sit in its own row above the Executive Summary tiles, pushing the page down. It now lives at the bottom of the left nav (above the version label) on every dashboard tab, so the tiles get that space back — clients no longer see an extra row at all. Still per-person, saved in this browser only. |

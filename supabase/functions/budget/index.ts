@@ -11,7 +11,9 @@
        (one tab per year; orange fills come across as actualized; the CHANGE LOG tab too);
      • the client signs the year with a typed signature. If planned $ change after that,
        the year reads "Amended — needs re-signing" and can be signed again; every signed
-       version is a PDF in Drive at Budget Controls/<YYYY>/ and posted to the client's Slack.
+       version is a PDF in Drive at Budget Controls/<YYYY>/, and an @here "Budget Control approved"
+       alert with its link goes to the client's Slack channel + the accounting channel
+       (SLACK_ACCOUNTING_CHANNEL secret);
        Marking cells actualized never needs a re-sign (it isn't part of what was signed);
      • a CHANGE LOG: once a year has been signed, every $ the team changes is logged
        automatically (channel, month, old → new, who, when), plus manual Reflight / Rollover
@@ -586,15 +588,31 @@ Deno.serve(async (req) => {
         driveUrl = up.webViewLink || `https://drive.google.com/file/d/${up.id}/view`;
       } catch (e2) { driveErr = String((e2 as Error).message || e2); console.error("budget drive", driveErr); }
 
+      /* "Budget Control approved" alert (v4.32): @here + the signed PDF's Drive link, to the
+         client's Slack channel AND the accounting channel (Supabase secret
+         SLACK_ACCOUNTING_CHANNEL — skipped until it's set; it never falls back to the default
+         channel). Fires on the first signing and on every re-sign. If the Drive save failed
+         there's no link, so the PDF itself is uploaded with the same message instead. */
       const chan = reg?.integrations?.slackChannel;
-      const msg = `✍️ *${clientName}* — ${yk} Budget Control ${n > 1 ? `re-signed (amendment ${n - 1})` : "signed"} by *${name}*.${driveUrl ? `\n<${driveUrl}|Open in Drive>` : ""}`;
-      let slack = await uploadFileToSlack(chan, msg, b64(pdf), fileName);
-      if (!slack.ok && !slack.skipped) slack = await postToSlack(chan, msg);
+      const what = n > 1 ? `re-approved (amendment ${n - 1})` : "approved";
+      const msg = `<!here> ✅ *${clientName}* — ${yk} Budget Control ${what}, signed by *${name}*.` +
+        (driveUrl ? `\n<${driveUrl}|View the signed Budget Control>` : "");
+      const announce = async (ch: string | undefined) => {
+        if (driveUrl) return await postToSlack(ch, msg);
+        let r = await uploadFileToSlack(ch, msg, b64(pdf), fileName);
+        if (!r.ok && !r.skipped) r = await postToSlack(ch, msg);
+        return r;
+      };
+      const slack = await announce(chan);
+      const acct = (Deno.env.get("SLACK_ACCOUNTING_CHANNEL") || "").trim();
+      const slackAcct = acct ? await announce(acct) : { ok: false, skipped: true };
+      if (!slack.ok) console.warn("budget slack (client channel)", slack);
+      if (acct && !slackAcct.ok) console.warn("budget slack (accounting)", slackAcct);
 
       const doc = await casDoc(clientId, (d) => {
         const x = d.years[yk]; if (!x) return false;
         const s = (x.signatures || []).find((z: { n: number }) => z.n === n); if (!s) return false;
-        s.driveUrl = driveUrl; if (driveErr) s.driveError = "not saved to Drive"; s.slack = !!slack.ok;
+        s.driveUrl = driveUrl; if (driveErr) s.driveError = "not saved to Drive"; s.slack = !!slack.ok; s.slackAccounting = !!slackAcct.ok;
         if (x.signed && x.signed.n === n) x.signed = s;
       });
       return json(req, 200, { ok: true, view: publicView(doc, staff), driveUrl, pdf: b64(pdf), fileName });
