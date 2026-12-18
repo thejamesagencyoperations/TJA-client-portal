@@ -2307,6 +2307,9 @@ body[data-role="admin"] .nav-admin { display: flex !important; }
 .pd-vid-note a { color: var(--orange); }
 .pd-vcomment { padding: 7px 14px; font-size: .8rem; }
 .pd-vtimeline { padding: 6px 4px 2px; }
+/* Figma embeds (v4.33): designs are tall, not 16:9 — give the browser most of the screen; no video timeline */
+.pd-vid-frame.pd-vid-figma { aspect-ratio: auto; height: min(68vh, 760px); }
+.pd-vtimeline.pd-vt-figma .pd-vt-track { display: none; }
 .pd-vt-track { position: relative; height: 22px; margin: 0 12px; border-radius: 11px; background: rgba(255,255,255,.07); border: 1px solid var(--line); }
 .pd-vt-head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; opacity: .7; transform: translateX(-1px); pointer-events: none; }
 .pd-vt-mark { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; border-radius: 50%;

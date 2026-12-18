@@ -635,10 +635,10 @@ window.PresentDocs = (function () {
       </button>
       <!-- Video review: a LINK (YouTube / Vimeo / Loom / Drive / direct file) plays inside the
            review screen; reviewers leave comments stamped at the moment they paused on. -->
-      <button class="btn btn-upload btn-kw${(typeof canUploadDocs === "function" && canUploadDocs()) ? "" : " admin-only"}" id="pdVidBtn" title="Send a video link for timestamped review">
+      <button class="btn btn-upload btn-kw${(typeof canUploadDocs === "function" && canUploadDocs()) ? "" : " admin-only"}" id="pdVidBtn" title="Send a video or Figma link for review inside the portal">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg>
-        Video link
+        Figma / video
       </button>
       <span class="pd-hint">${(typeof isCreative === "function" && isCreative())
         ? "PNG / JPG / PDF · your upload goes to the account manager for release — the client sees it after they hit Send"
@@ -793,10 +793,10 @@ window.PresentDocs = (function () {
     <!-- Video-link builder. Sibling of #pdModal (raised from the gallery). -->
     <div class="pd-up-overlay" id="pdVidOverlay" style="display:none">
       <div class="pd-up-card pd-kw-card">
-        <div class="pd-sign-title" id="pdVidTitle">Video for review</div>
-        <div class="pd-sign-sub">Paste a link — YouTube, Vimeo, Loom, a Google Drive video or a direct .mp4. It plays inside the review screen, and the client comments at exact moments in the video.</div>
-        <label class="pd-review-label" for="pdVidUrl">Video link <span class="pd-up-hint">— required</span></label>
-        <input type="url" id="pdVidUrl" class="pd-up-subject" placeholder="https://youtu.be/… · https://vimeo.com/… · https://drive.google.com/file/d/…">
+        <div class="pd-sign-title" id="pdVidTitle">Video or Figma for review</div>
+        <div class="pd-sign-sub">Paste a link — YouTube, Vimeo, Loom, a Google Drive video, a direct .mp4, or a Figma design / prototype. It opens inside the review screen, so the client never leaves the portal.</div>
+        <label class="pd-review-label" for="pdVidUrl">Link <span class="pd-up-hint">— required</span></label>
+        <input type="url" id="pdVidUrl" class="pd-up-subject" placeholder="https://youtu.be/… · https://vimeo.com/… · https://www.figma.com/design/…">
         <div class="pd-kw-hint" id="pdVidKind"></div>
         <div class="pd-vid-preview" id="pdVidPreview"><span class="pd-kw-phint">A preview appears here — make sure it plays before you send (private videos must be viewable by the client).</span></div>
         <label class="pd-review-label" for="pdVidSubject">Subject <span class="pd-up-hint">— required</span></label>
@@ -1264,15 +1264,26 @@ window.PresentDocs = (function () {
       const m = u.pathname.match(/\/file\/d\/([\w-]+)/) || [null, u.searchParams.get("id")];
       if (m && m[1]) return { provider: "drive", id: m[1], embed: "https://drive.google.com/file/d/" + m[1] + "/preview", thumb: "", timed: false };
     }
+    /* Figma (v4.33): design files, prototypes, boards, slides. Figma refuses to be framed on its
+       normal URL, so it's rewritten to Figma's official embed host. The file must be shared
+       "anyone with the link can view" for the client to see it (no Figma login in the portal). */
+    if (h === "figma.com") {
+      const m = u.pathname.match(/^\/(design|file|proto|board|slides|deck)\/([\w-]+)(\/[^?#]*)?/);
+      if (m) {
+        const type = m[1] === "file" ? "design" : m[1];
+        const q = new URLSearchParams(u.search); q.delete("t"); q.set("embed-host", "tja-portal");
+        return { provider: "figma", id: m[2], embed: "https://embed.figma.com/" + type + "/" + m[2] + (m[3] || "") + "?" + q.toString(), thumb: "", timed: false };
+      }
+    }
     if (/\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(u.pathname)) return { provider: "file", id: "", embed: u.href, thumb: "", timed: true };
     return { provider: "other", id: "", embed: u.href, thumb: "", timed: false };
   }
-  const PROVIDER_NAME = { youtube: "YouTube", vimeo: "Vimeo", loom: "Loom", drive: "Google Drive", file: "Video file", other: "Web link" };
+  const PROVIDER_NAME = { youtube: "YouTube", vimeo: "Vimeo", loom: "Loom", drive: "Google Drive", file: "Video file", figma: "Figma", other: "Web link" };
   function thumbHtml(v, alt) {
     if (isVideoV(v)) {
       return v.thumbUrl
         ? `<img src="${esc(safeUrl(v.thumbUrl, true))}" alt="${esc(alt)}"><span class="pd-vid-badge">▶ ${esc(PROVIDER_NAME[v.videoProvider] || "Video")}</span>`
-        : `<div class="pd-vid-thumb">▶<span>${esc(PROVIDER_NAME[v.videoProvider] || "Video")}</span></div>`;
+        : `<div class="pd-vid-thumb">${v.videoProvider === "figma" ? "◆" : "▶"}<span>${esc(PROVIDER_NAME[v.videoProvider] || "Video")}</span></div>`;
     }
     return `<img ${imgSrcAttr(v)} alt="${esc(alt)}">`;
   }
@@ -1331,7 +1342,9 @@ window.PresentDocs = (function () {
     exitVideo(); if (m) m.classList.add("pd-videomode"); box.style.display = ""; if (tl) tl.style.display = "";
     if (btn) btn.style.display = viewerCanMarkup() ? "" : "none";
     VID.vid = v.vid; VID.provider = v.videoProvider;
-    const hint = VIDEO_TIMED[v.videoProvider] ? "" :
+    if (btn) btn.innerHTML = v.videoProvider === "figma" ? "💬 Add comment" : `💬 Comment at <span id="pdVTime">0:00</span>`;
+    const hint = VIDEO_TIMED[v.videoProvider] ? "" : v.videoProvider === "figma"
+      ? `<div class="pd-vid-note">Browse the design above (switch pages from the menu at its top-left; prototypes click through). Press “💬 Add comment” and say which page or section you mean.</div>` :
       `<div class="pd-vid-note">${esc(PROVIDER_NAME[v.videoProvider] || "This player")} doesn't share its playback position — type the time (e.g. 1:23) on each comment.</div>`;
     try {
       if (v.videoProvider === "youtube") {
@@ -1352,7 +1365,7 @@ window.PresentDocs = (function () {
         VID.el = $("pdVidEl");
         VID.el.addEventListener("loadedmetadata", () => { VID.duration = VID.el.duration || 0; renderPins(); });
       } else {
-        box.innerHTML = `<div class="pd-vid-frame"><iframe src="${esc(safeUrl(v.videoEmbed, true))}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>${hint}`;
+        box.innerHTML = `<div class="pd-vid-frame${v.videoProvider === "figma" ? " pd-vid-figma" : ""}"><iframe src="${esc(safeUrl(v.videoEmbed, true))}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>${hint}`;
       }
     } catch (e) {
       box.innerHTML = `<div class="pd-vid-note">Couldn't load the video player (${esc(e && e.message || e)}). <a href="${esc(safeUrl(v.videoUrl))}" target="_blank" rel="noopener">Open the video in a new tab</a> and type the time on each comment.</div>`;
@@ -1374,10 +1387,11 @@ window.PresentDocs = (function () {
     const tl = $("pdVTimeline"); if (!tl) return;
     const pins = videoPins(v);
     const dur = VID.duration || Math.max(0, ...pins.map(p => p.t || 0)) || 0;
+    tl.classList.toggle("pd-vt-figma", v.videoProvider === "figma");
     tl.innerHTML = `<div class="pd-vt-track">${dur ? `<div class="pd-vt-head"></div>` : ""}` +
       pins.map((p, i) => (p.t == null || !dur) ? "" :
         `<button class="pd-vt-mark${(p.replies && p.replies.length) ? " has-replies" : ""}" data-seek="${+p.t || 0}" data-pin="${esc(p.id)}" title="${esc(fmtT(p.t))} · ${esc(pinAuthor(p))}" style="left:${Math.min(100, (p.t / dur) * 100)}%">${i + 1}</button>`).join("") +
-      `</div><div class="pd-vt-legend">${pins.length ? pins.length + " comment" + (pins.length === 1 ? "" : "s") + " — click a marker or a timestamp to jump there" : "Pause where you want to comment, then press “💬 Comment at …”"}</div>`;
+      `</div><div class="pd-vt-legend">${pins.length ? pins.length + " comment" + (pins.length === 1 ? "" : "s") + (v.videoProvider === "figma" ? "" : " — click a marker or a timestamp to jump there") : (v.videoProvider === "figma" ? "Press “💬 Add comment” to leave feedback on the design" : "Pause where you want to comment, then press “💬 Comment at …”")}</div>`;
   }
   async function addVideoComment() {
     if (!viewerCanMarkup()) return;
@@ -1407,7 +1421,7 @@ window.PresentDocs = (function () {
     $("pdVidPreview").innerHTML = `<span class="pd-kw-phint">A preview appears here — make sure it plays before you send (private videos must be viewable by the client).</span>`;
     const r = uploadRules();
     $("pdVidDueHint").textContent = r.due ? "— required" : "— optional"; $("pdVidDueHint").classList.toggle("req", r.due);
-    $("pdVidTitle").textContent = parent ? "Video — new round" : "Video for review";
+    $("pdVidTitle").textContent = parent ? "New round" : "Video or Figma for review";
     $("pdVidSend").textContent = (uploadsToDraft() || parent) ? "Add to waiting room" : "📤 Send to client";
     ov.style.display = "flex";
     setTimeout(() => $("pdVidUrl").focus(), 0);
@@ -1420,7 +1434,7 @@ window.PresentDocs = (function () {
       const info = parseVideoUrl($("pdVidUrl").value);
       const box = $("pdVidPreview"); const kind = $("pdVidKind");
       if (!info) { box.innerHTML = `<span class="pd-kw-phint">Paste a full https:// link.</span>`; kind.textContent = ""; return; }
-      kind.textContent = `${PROVIDER_NAME[info.provider]} · ${info.timed ? "comments are stamped automatically at the paused moment" : "reviewers type the time on each comment (this player doesn't share its position)"}`;
+      kind.textContent = info.provider === "figma" ? "Figma · the client browses the design right here; the file must be shared “anyone with the link can view”" : `${PROVIDER_NAME[info.provider]} · ${info.timed ? "comments are stamped automatically at the paused moment" : "reviewers type the time on each comment (this player doesn't share its position)"}`;
       box.innerHTML = info.provider === "file"
         ? `<video controls preload="metadata" src="${esc(safeUrl(info.embed, true))}"></video>`
         : `<iframe src="${esc(safeUrl(info.embed, true))}" allow="fullscreen" allowfullscreen></iframe>`;
@@ -1433,7 +1447,7 @@ window.PresentDocs = (function () {
     const subject = $("pdVidSubject").value.trim(), message = $("pdVidMsg").value.trim(), due = $("pdVidDue").value;
     const err = $("pdVidErr");
     const missing = [];
-    if (!info) missing.push("a valid video link (https://…)");
+    if (!info) missing.push("a valid link (https://…)");
     if (!subject) missing.push("Subject");
     if (uploadRules().due && !due) missing.push("Feedback due");
     if (missing.length) { err.textContent = "Please add: " + missing.join(", ") + "."; err.style.display = ""; return; }
@@ -2184,12 +2198,18 @@ window.PresentDocs = (function () {
     const n = v.pins.length;
     const cc = $("pdCommentsCount"); if (cc) cc.textContent = n ? `Comments (${n})` : "Comments";
     const clr = $("pdClearComments"); if (clr) clr.style.display = (n && !clientEyes() && viewerCanMarkup()) ? "" : "none";
-    if (!n) { box.innerHTML = `<div class="pd-pinlist-empty">${viewerCanMarkup() ? "Switch to the Comment tool and click the image to pin a note." : "No comments on this page."}</div>`; return; }
+    if (!n) {
+      const av = active(deliv(curId));
+      const how = isVideoV(av) ? (av.videoProvider === "figma" ? "Press “💬 Add comment” to leave feedback on the design." : "Pause the video and press “💬 Comment at …”.")
+        : "Switch to the Comment tool and click the image to pin a note.";
+      box.innerHTML = `<div class="pd-pinlist-empty">${viewerCanMarkup() ? how : "No comments on this page."}</div>`; return;
+    }
     const isVid = isVideoV(active(deliv(curId)));
+    const isFigma = isVid && active(deliv(curId)).videoProvider === "figma";
     const list = isVid ? videoPins(v) : v.pins;
     box.innerHTML = list.map((p, i) => {
       const editable = canEditPin(p);
-      const tchip = !isVid ? "" : (p.t != null
+      const tchip = (!isVid || isFigma) ? "" : (p.t != null
         ? `<button class="pd-vts" data-seek="${+p.t || 0}" title="Jump to ${esc(fmtT(p.t))}">▶ ${esc(fmtT(p.t))}</button>`
         : (editable ? `<input class="pd-vts-in" data-pintime="${esc(p.id)}" placeholder="m:ss" title="Time in the video">` : `<span class="pd-vts none">no time</span>`));
       return `
